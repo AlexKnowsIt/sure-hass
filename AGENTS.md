@@ -27,7 +27,7 @@ This repository is a Home Assistant add-on that wraps the official Sure image
 | --- | --- |
 | `sure/Dockerfile` | Upstream image + PostgreSQL (pinned major) + Redis. Asserts the upstream layout at build time. |
 | `sure/run.sh` | Entrypoint (PID 1, root). Prepares `/data`, starts every service with reduced privileges, handles shutdown. |
-| `sure/config.yaml` | Add-on manifest. Options: `onboarding_state`, `env_vars` only. |
+| `sure/config.yaml` | Add-on manifest. Options: `onboarding_state`, `env_vars`, and `ssl`/`certfile`/`keyfile` (HTTPS needs the `/ssl` mapping, so it cannot go through `env_vars`). |
 | `sure/README.md` | User docs: backup, restore, migration, security notes. |
 | `sure/CHANGELOG.md` | One entry per add-on version. |
 | `.github/workflows/build.yaml` | PR build + smoke test; weekly upstream bump; image push. |

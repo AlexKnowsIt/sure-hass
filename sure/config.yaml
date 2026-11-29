@@ -2,7 +2,7 @@ name: Sure (Finances)
 description: >-
   Sure is a personal finance management application that helps you track your
   expenses, income, and investments. PostgreSQL and Redis are bundled.
-version: 1.0.1-0.7.6-hotfix.2
+version: 1.1.0-0.7.6-hotfix.2
 slug: sure
 image: ghcr.io/alexknowsit/{arch}-sure-homeassistant
 url: https://github.com/AlexKnowsIt/sure-hass
@@ -18,12 +18,23 @@ backup: cold
 # Sidekiq alone may take 25s to drain; PostgreSQL must get its turn to shut down
 # cleanly before the Supervisor kills the container.
 timeout: 120
-watchdog: "http://[HOST]:[PORT:3000]/up"
-webui: "http://[HOST]:[PORT:3000]"
+# [PROTO:ssl] switches both to https when the ssl option is on. The watchdog
+# does not verify the certificate, so a hostname certificate is fine here.
+watchdog: "[PROTO:ssl]://[HOST]:[PORT:3000]/up"
+webui: "[PROTO:ssl]://[HOST]:[PORT:3000]"
+# Certificates from Home Assistant, e.g. written by the Let's Encrypt add-on.
+map:
+  - type: ssl
+    read_only: true
 ports:
   3000/tcp: 1234
 schema:
   onboarding_state: list(open|invite_only|closed)
+  # HTTPS cannot go through env_vars: it needs the /ssl mapping above and
+  # changes how Puma binds.
+  ssl: bool
+  certfile: str
+  keyfile: str
   # Escape hatch for anything Sure reads that this addon has no option for.
   # A list of dicts is "required" to the Supervisor -- unlike ["str?"], it has no
   # per-entry optional marker -- so the empty default below has to stay.
@@ -32,4 +43,7 @@ schema:
       value: str
 options:
   onboarding_state: "open"
+  ssl: false
+  certfile: fullchain.pem
+  keyfile: privkey.pem
   env_vars: []
