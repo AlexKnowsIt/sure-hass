@@ -20,6 +20,23 @@ fi
 # Options are parsed with the Ruby that ships in the upstream image.
 ONBOARDING_STATE=$(ruby -rjson -e 'puts JSON.parse(File.read(ARGV[0])).fetch("onboarding_state", "open")' "$CONFIG_PATH")
 
+# HTTPS options. Puma serves TLS itself, so no proxy is needed on the LAN.
+# Enable Banking only redirects back to https:// URLs, and Sure builds that URL
+# from the address the browser used.
+mapfile -t tls_opts < <(ruby -rjson -e 'o = JSON.parse(File.read(ARGV[0])); puts o.fetch("ssl", false), o.fetch("certfile", "fullchain.pem"), o.fetch("keyfile", "privkey.pem")' "$CONFIG_PATH")
+SSL_ENABLED=${tls_opts[0]}
+if [ "$SSL_ENABLED" = true ]; then
+    for f in "${tls_opts[1]}" "${tls_opts[2]}"; do
+        # Relative to /ssl only: no absolute paths, no way out via "..".
+        if [[ ! "$f" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ ]] || [[ "/$f/" == */../* ]]; then
+            echo "Invalid certfile/keyfile '${f}': use a path relative to /ssl" >&2
+            exit 1
+        fi
+        # Refuse rather than fall back to HTTP: the user asked for TLS.
+        [ -f "/ssl/$f" ] || { echo "ssl is enabled but /ssl/${f} does not exist" >&2; exit 1; }
+    done
+fi
+
 # Custom environment variables: the escape hatch for anything Sure reads that
 # this addon has no option of its own for (SMTP settings, alternative AI
 # providers, Rails tuning). They are exported after the defaults below, so an
@@ -71,6 +88,22 @@ if [ ! -s /data/secret_key_base ]; then
 fi
 chown "$APP_UID:$APP_UID" /data/secret_key_base
 chmod 600 /data/secret_key_base
+
+# Copied on every start because the modes in /ssl are not guaranteed to let the
+# app user read the key, and /ssl itself is read-only.
+# ponytail: a renewed certificate is picked up on the next add-on restart only;
+# reload Puma on change if renewals without a restart are ever needed.
+BINDING=0.0.0.0
+if [ "$SSL_ENABLED" = true ]; then
+    TLS_DIR=/run/sure-tls
+    install -d -m 700 -o "$APP_UID" -g "$APP_UID" "$TLS_DIR"
+    install -m 600 -o "$APP_UID" -g "$APP_UID" "/ssl/${tls_opts[1]}" "$TLS_DIR/cert.pem"
+    install -m 600 -o "$APP_UID" -g "$APP_UID" "/ssl/${tls_opts[2]}" "$TLS_DIR/key.pem"
+    # rails server hands BINDING to Puma, which binds TLS for an ssl:// host and
+    # adds the port itself.
+    BINDING="ssl://0.0.0.0?cert=${TLS_DIR}/cert.pem&key=${TLS_DIR}/key.pem"
+fi
+echo "HTTPS: ${SSL_ENABLED}"
 
 # exec, so a backgrounded call leaves no root subshell behind. Call it inside
 # ( ) when it should run in the foreground.
@@ -158,7 +191,7 @@ SECRET_KEY_BASE=$(cat /data/secret_key_base)
 export SECRET_KEY_BASE
 export SELF_HOSTED=true DB_HOST=127.0.0.1 DB_PORT=5432 POSTGRES_USER="$DB_NAME" \
     POSTGRES_PASSWORD="$DB_NAME" POSTGRES_DB="$DB_NAME" REDIS_URL=redis://127.0.0.1:6379/0 \
-    RAILS_FORCE_SSL=false RAILS_ASSUME_SSL=false ONBOARDING_STATE BINDING=0.0.0.0 HOME=/home/rails
+    RAILS_FORCE_SSL=false RAILS_ASSUME_SSL=false ONBOARDING_STATE BINDING HOME=/home/rails
 for i in "${!custom_names[@]}"; do
     export "${custom_names[$i]}=${custom_values[$i]}"
 done

@@ -107,10 +107,12 @@ jobs:
           data=$(mktemp -d)
           echo '{"onboarding_state":"open","env_vars":[]}' > "$data/options.json"
 
+          scheme=http
+          extra=()
           start() {
-            docker run -d --name sure -v "$data:/data" -p 3000:3000 sure-test
+            docker run -d --name sure -v "$data:/data" "${extra[@]}" -p 3000:3000 sure-test
             for _ in $(seq 60); do
-              [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/up)" = 200 ] && return 0
+              [ "$(curl -sk -o /dev/null -w '%{http_code}' "$scheme://localhost:3000/up")" = 200 ] && return 0
               # A container that died will never answer; do not wait it out.
               [ "$(docker inspect -f '{{.State.Running}}' sure)" = true ] || break
               sleep 5
@@ -147,6 +149,23 @@ jobs:
           start || fail
           [ "$(db 'SELECT v FROM restore_check')" = ok ] || { echo "Restored database lacks the marker" >&2; fail; }
           stop || fail
+
+          # HTTPS with a certificate from /ssl, mounted the way Home Assistant
+          # does it. Plain HTTP must then be refused.
+          ssl=$(mktemp -d)
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+            -keyout "$ssl/privkey.pem" -out "$ssl/fullchain.pem" 2>/dev/null
+          echo '{"onboarding_state":"open","env_vars":[],"ssl":true,"certfile":"fullchain.pem","keyfile":"privkey.pem"}' > "$data/options.json"
+          scheme=https
+          extra=(-v "$ssl:/ssl:ro")
+          start || fail
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:3000/up)" != 200 ] || { echo "Plain HTTP still answers" >&2; fail; }
+          stop || fail
+
+          # A missing certificate must stop the start instead of serving HTTP.
+          rm "$ssl/privkey.pem"
+          docker run --name sure -v "$data:/data" "${extra[@]}" sure-test && { echo "Started without a key" >&2; fail; }
+          docker rm sure
 
       - name: Log in to ghcr.io
         if: env.EVENT != 'pull_request'
