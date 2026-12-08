@@ -37,7 +37,6 @@ jobs:
         run: |
           set -euo pipefail
           current=$(grep -oP '(?<=^ARG SURE_VERSION=).+' sure/Dockerfile)
-          addon=$(grep -oP '(?<=^version: )[^-]+' sure/config.yaml)
           sure=$current
           if [ "$EVENT" = schedule ] || [ "$EVENT" = workflow_dispatch ]; then
             # Skip prereleases: upstream tags those v*-alpha.* and publishes them
@@ -62,9 +61,10 @@ jobs:
               fi
             fi
           fi
+          .github/bump.sh "$sure"
           {
             echo "sure_version=$sure"
-            echo "addon_version=${addon}-${sure}"
+            echo "addon_version=$(grep -oP '(?<=^version: ).+' sure/config.yaml)"
             [ "$sure" != "$current" ] && echo "changed=true" || echo "changed=false"
           } >> "$GITHUB_OUTPUT"
 

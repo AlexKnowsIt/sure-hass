@@ -102,7 +102,9 @@ This repository is a Home Assistant add-on that wraps the official Sure image
 ## Versioning
 
 `version` in `config.yaml` is `<addon_version>-<sure_version>`. Bump the left
-half (semver) for add-on changes, with a CHANGELOG entry. Breaking changes are
+half (semver) for add-on changes, with a CHANGELOG entry. `bump.sh` raises its
+patch number on every Sure update, because Home Assistant does not reliably
+order the right half. Breaking changes are
 marked **BREAKING** and explain the migration.
 
 ## Checks before pushing
