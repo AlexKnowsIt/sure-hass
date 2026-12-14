@@ -6,6 +6,10 @@ https://github.com/we-promise/sure/releases
 
 The addon version is `<addon_version>-<sure_version>`: the left half is this addon's own version, the right half is the Sure release it ships.
 
+## 1.1.1-2026.11.30
+
+- Fixes the greyed-out update button: Home Assistant did not recognise 1.1.0-2026.11.30 as newer than 1.1.0-0.7.6-hotfix.2. Every Sure update now also raises the add-on version.
+
 ## 1.1.0-2026.11.30
 
 - Update Sure to 2026.11.30. Release notes: https://github.com/we-promise/sure/releases/tag/v2026.11.30
